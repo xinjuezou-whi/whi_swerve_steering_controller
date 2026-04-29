@@ -354,7 +354,7 @@ namespace whi_swerve_steering_controller
     controller_interface::CallbackReturn WhiSwerveSteeringController::on_init()
     {
         /// node version and copyright announcement
-        std::cout << "\nWHI swerve steering controller VERSION 1.3.3" << std::endl;
+        std::cout << "\nWHI swerve steering controller VERSION 1.3.4" << std::endl;
         std::cout << "Copyright © 2025-2026 Wheel Hub Intelligent Co.,Ltd. All rights reserved\n" << std::endl;
 
         try
@@ -649,6 +649,8 @@ namespace whi_swerve_steering_controller
             std::make_shared<realtime_tools::RealtimePublisher<nav_msgs::msg::Odometry>>(odometry_publisher_);
 
         // initialize odom values zeros first
+        odometry_message_.header.frame_id = odom_params_.odom_frame_id_;
+        odometry_message_.child_frame_id = odom_params_.base_frame_id_;
         odometry_message_.twist = geometry_msgs::msg::TwistWithCovariance(rosidl_runtime_cpp::MessageInitialization::ALL);
         const size_t NUM_DIMENSIONS = 6;
         for (size_t i = 0; i < NUM_DIMENSIONS; ++i)
