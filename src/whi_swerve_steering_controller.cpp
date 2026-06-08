@@ -354,7 +354,7 @@ namespace whi_swerve_steering_controller
     controller_interface::CallbackReturn WhiSwerveSteeringController::on_init()
     {
         /// node version and copyright announcement
-        std::cout << "\nWHI swerve steering controller VERSION 1.3.4" << std::endl;
+        std::cout << "\nWHI swerve steering controller VERSION 1.3.5" << std::endl;
         std::cout << "Copyright © 2025-2026 Wheel Hub Intelligent Co.,Ltd. All rights reserved\n" << std::endl;
 
         try
@@ -643,10 +643,13 @@ namespace whi_swerve_steering_controller
                 });
         }
 
-        // initialize odometry publisher and messasge
-        odometry_publisher_ = get_node()->create_publisher<nav_msgs::msg::Odometry>("~/odom", rclcpp::SystemDefaultsQoS());
-        realtime_odometry_publisher_ =
-            std::make_shared<realtime_tools::RealtimePublisher<nav_msgs::msg::Odometry>>(odometry_publisher_);
+        if (odom_params_.enable_odom_)
+        {
+            // initialize odometry publisher and messasge
+            odometry_publisher_ = get_node()->create_publisher<nav_msgs::msg::Odometry>("~/odom", rclcpp::SystemDefaultsQoS());
+            realtime_odometry_publisher_ =
+                std::make_shared<realtime_tools::RealtimePublisher<nav_msgs::msg::Odometry>>(odometry_publisher_);
+        }
 
         // initialize odom values zeros first
         odometry_message_.header.frame_id = odom_params_.odom_frame_id_;
@@ -661,11 +664,14 @@ namespace whi_swerve_steering_controller
             odometry_message_.twist.covariance[diagonalIndex] = odom_params_.twist_covariance_diagonal_[i];
         }
 
-        // initialize transform publisher and message
-        odometry_transform_publisher_ = get_node()->create_publisher<tf2_msgs::msg::TFMessage>(
-            "/tf", rclcpp::SystemDefaultsQoS());
-        realtime_odometry_transform_publisher_ =
-            std::make_shared<realtime_tools::RealtimePublisher<tf2_msgs::msg::TFMessage>>(odometry_transform_publisher_);
+        if (odom_params_.enable_odom_tf_)
+        {
+            // initialize transform publisher and message
+            odometry_transform_publisher_ = get_node()->create_publisher<tf2_msgs::msg::TFMessage>(
+                "/tf", rclcpp::SystemDefaultsQoS());
+            realtime_odometry_transform_publisher_ =
+                std::make_shared<realtime_tools::RealtimePublisher<tf2_msgs::msg::TFMessage>>(odometry_transform_publisher_);   
+        }
 
         // keeping track of odom and base_link transforms only
         odometry_transform_message_.transforms.resize(1);
