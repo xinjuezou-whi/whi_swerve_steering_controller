@@ -709,7 +709,7 @@ namespace whi_swerve_steering_controller
             odometry_transform_publisher_ = get_node()->create_publisher<tf2_msgs::msg::TFMessage>(
                 "/tf", rclcpp::SystemDefaultsQoS());
             realtime_odometry_transform_publisher_ =
-                std::make_shared<realtime_tools::RealtimePublisher<tf2_msgs::msg::TFMessage>>(odometry_transform_publisher_);   
+                std::make_shared<realtime_tools::RealtimePublisher<tf2_msgs::msg::TFMessage>>(odometry_transform_publisher_);
         }
 
         // keeping track of odom and base_link transforms only
