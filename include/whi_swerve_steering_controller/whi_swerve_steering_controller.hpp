@@ -166,7 +166,9 @@ namespace whi_swerve_steering_controller
         std::shared_ptr<realtime_tools::RealtimePublisher<geometry_msgs::msg::Twist>> realtime_unstamped_limited_velocity_publisher_{ nullptr} ;
         Twist limited_velocity_message_;
 
-        rclcpp::Time previous_update_timestamp_{ 0 };
+        rclcpp::Time previous_update_timestamp_{ 0, 0, RCL_CLOCK_UNINITIALIZED };
+        std::optional<rclcpp::Time> previous_zero_timestamp_{ std::nullopt };
+        std::optional<rclcpp::Duration> zero_duration_{ std::nullopt };
 
         // publish rate limiter
         double publish_rate_{ 50.0 };
@@ -180,6 +182,8 @@ namespace whi_swerve_steering_controller
         std::vector<double> stable_steers_angle_;
 
         bool use_stamped_vel_{ false };
-
+        bool radial_lock_{ true };
+        std::vector<double> left_steer_radial_lock_angles_;
+        std::vector<double> right_steer_radial_lock_angles_;
     };
 }  // namespace whi_swerve_steering_controller

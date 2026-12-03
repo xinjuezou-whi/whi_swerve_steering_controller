@@ -113,6 +113,18 @@ namespace whi_swerve_steering_controller
         }
 
         previous_update_timestamp_ = Time;
+        if (fabs(reference_interfaces_[0]) < 1e-5 && fabs(reference_interfaces_[1]) < 1e-5 &&
+            fabs(reference_interfaces_[2]) < 1e-5)
+        {
+            if (!previous_zero_timestamp_.has_value())
+            {
+                previous_zero_timestamp_ = Time;
+            }
+        }
+        else
+        {
+            previous_zero_timestamp_.reset();
+        }
 
         return controller_interface::return_type::OK;
     }
@@ -296,7 +308,7 @@ namespace whi_swerve_steering_controller
         {
             for (size_t i = 0; i < left_wheel_names_.size() + right_wheel_names_.size(); ++i)
             {
-                if (fabs(fabs(steers_angle_[i]) - fabs(pre_steers_angle_[i])) > angles::from_degrees(40.0))
+                if (fabs(steers_angle_[i] - pre_steers_angle_[i]) > angles::from_degrees(85.0))
                 {
                     stable = false;
                     break;
@@ -305,7 +317,7 @@ namespace whi_swerve_steering_controller
             if (!stable)
             {
                 stable_steers_angle_ = steers_angle_;
-                wheels_angular_.resize(wheels_angular_.size(), 0.0);
+                std::fill(wheels_angular_.begin(), wheels_angular_.end(), 0.0);
             }
             else
             {
@@ -318,7 +330,7 @@ namespace whi_swerve_steering_controller
             stable = true;
             for (size_t i = 0; i < left_wheel_names_.size() + right_wheel_names_.size(); ++i)
             {
-                if (fabs(fabs(stable_steers_angle_[i]) - fabs(steersAngle[i])) > angles::from_degrees(2.0))
+                if (fabs(stable_steers_angle_[i] - steersAngle[i]) > angles::from_degrees(5.0))
                 {
                     stable = false;
                     break;
@@ -334,17 +346,38 @@ namespace whi_swerve_steering_controller
             }
         }
         
+        bool isZero = false;
+        if (previous_zero_timestamp_.has_value() && (Time - previous_zero_timestamp_.value()) > cmd_vel_timeout_)
+        {
+            isZero = true;
+        }
         for (size_t i = 0; i < left_wheel_names_.size() + right_wheel_names_.size(); ++i)
         {
             if (i < left_wheel_names_.size())
             {
-                registered_left_steer_handles_[i].position_cmd_.get().set_value(steers_angle_[i]);
-                registered_left_wheel_handles_[i].velocity_cmd_.get().set_value(wheels_angular_[i]);
+                if (radial_lock_ && isZero)
+                {
+                    registered_left_steer_handles_[i].position_cmd_.get().set_value(left_steer_radial_lock_angles_[i]);
+                    registered_left_wheel_handles_[i].velocity_cmd_.get().set_value(0.0);
+                }
+                else
+                {
+                    registered_left_steer_handles_[i].position_cmd_.get().set_value(steers_angle_[i]);
+                    registered_left_wheel_handles_[i].velocity_cmd_.get().set_value(wheels_angular_[i]);
+                }
             }
             else
             {
-                registered_right_steer_handles_[i - left_wheel_names_.size()].position_cmd_.get().set_value(steers_angle_[i]);
-                registered_right_wheel_handles_[i - left_wheel_names_.size()].velocity_cmd_.get().set_value(wheels_angular_[i]);
+                if (radial_lock_ && isZero)
+                {
+                    registered_right_steer_handles_[i - left_wheel_names_.size()].position_cmd_.get().set_value(right_steer_radial_lock_angles_[i - left_wheel_names_.size()]);
+                    registered_right_wheel_handles_[i - left_wheel_names_.size()].velocity_cmd_.get().set_value(0.0);
+                }
+                else
+                {
+                    registered_right_steer_handles_[i - left_wheel_names_.size()].position_cmd_.get().set_value(steers_angle_[i]);
+                    registered_right_wheel_handles_[i - left_wheel_names_.size()].velocity_cmd_.get().set_value(wheels_angular_[i]);
+                }
             }
         }
 
@@ -354,7 +387,7 @@ namespace whi_swerve_steering_controller
     controller_interface::CallbackReturn WhiSwerveSteeringController::on_init()
     {
         /// node version and copyright announcement
-        std::cout << "\nWHI swerve steering controller VERSION 1.3.5" << std::endl;
+        std::cout << "\nWHI swerve steering controller VERSION 1.3.6" << std::endl;
         std::cout << "Copyright © 2025-2026 Wheel Hub Intelligent Co.,Ltd. All rights reserved\n" << std::endl;
 
         try
@@ -390,6 +423,9 @@ namespace whi_swerve_steering_controller
             auto_declare<bool>("publish_limited_velocity", publish_limited_velocity_);
             auto_declare<int>("velocity_rolling_window_size", 10);
             auto_declare<bool>("use_stamped_vel", use_stamped_vel_);
+            auto_declare<bool>("radial_lock", radial_lock_);
+            auto_declare<std::vector<double>>("left_steer_radial_lock_angles", std::vector<double>{0.0, 0.0});
+            auto_declare<std::vector<double>>("right_steer_radial_lock_angles", std::vector<double>{0.0, 0.0});
 
             auto_declare<bool>("linear.x.has_velocity_limits", false);
             auto_declare<bool>("linear.x.has_acceleration_limits", false);
@@ -524,6 +560,9 @@ namespace whi_swerve_steering_controller
         cmd_vel_timeout_ = rclcpp::Duration::from_seconds(get_node()->get_parameter("cmd_vel_timeout").as_double());
         publish_limited_velocity_ = get_node()->get_parameter("publish_limited_velocity").as_bool();
         use_stamped_vel_ = get_node()->get_parameter("use_stamped_vel").as_bool();
+        radial_lock_ = get_node()->get_parameter("radial_lock").as_bool();
+        left_steer_radial_lock_angles_ = get_node()->get_parameter("left_steer_radial_lock_angles").as_double_array();
+        right_steer_radial_lock_angles_ = get_node()->get_parameter("right_steer_radial_lock_angles").as_double_array();
 
         // speed limit
         try
@@ -591,7 +630,7 @@ namespace whi_swerve_steering_controller
         {
             velocity_command_subscriber_ = get_node()->create_subscription<Twist>(
                 "~/cmd_vel", rclcpp::SystemDefaultsQoS(),
-                [this, &logger](const std::shared_ptr<Twist> msg) -> void
+                [this, logger](const std::shared_ptr<Twist> msg) -> void
                 {
                     if (!subscriber_is_active_)
                     {
@@ -627,7 +666,7 @@ namespace whi_swerve_steering_controller
         {
             velocity_command_unstamped_subscriber_ = get_node()->create_subscription<geometry_msgs::msg::Twist>(
                 "~/cmd_vel_unstamped", rclcpp::SystemDefaultsQoS(),
-                [this, &logger](const std::shared_ptr<geometry_msgs::msg::Twist> msg) -> void
+                [this, logger](const std::shared_ptr<geometry_msgs::msg::Twist> msg) -> void
                 {
                     if (!subscriber_is_active_)
                     {
